@@ -1,0 +1,64 @@
+name: Build Android 12 One UI hybrid
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;35.0.0" "platforms;android-35"
+      - name: Download Apktool
+        run: |
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+      - name: Locate Android 12 base
+        id: base
+        run: |
+          BASE="$(find . -maxdepth 1 -type f -name 'com.sec.android.app.launcher_13.5.03.27*.apk' -print -quit)"
+          test -n "$BASE"
+          echo "path=$BASE" >> "$GITHUB_OUTPUT"
+      - name: Download One UI 18 donor
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            'https://gitlab.com/cod3uchiha/hybrid-lawncher/-/raw/main/com.sec.android.app.launcher_18.0.07.59-1800705059_minAPI35_arm64-v8a__nodpi__apkmirror.com.apk' \
+            -o donor.apk
+          unzip -t donor.apk
+      - name: Decode APKs
+        run: |
+          ./apktool d -f "${{ steps.base.outputs.path }}" -o work/base
+          ./apktool d -f donor.apk -o work/donor
+      - name: Port compatible matching visual resources
+        run: python3 tools/port_resources.py work/base work/donor
+      - name: Build hybrid APK
+        run: |
+          ./apktool b work/base -o unsigned-hybrid.apk
+          zipalign -f -v 4 unsigned-hybrid.apk aligned-hybrid.apk
+          keytool -genkeypair -v -keystore hybrid-release.jks -storepass android -keypass android \
+            -alias hybrid -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Cod3uchiha, OU=Launcher Port, O=Cod3uchiha, L=Harare, ST=Harare, C=ZW"
+          apksigner sign --ks hybrid-release.jks --ks-pass pass:android --key-pass pass:android \
+            --out OneUI-Hybrid-Android12.apk aligned-hybrid.apk
+          apksigner verify --verbose OneUI-Hybrid-Android12.apk
+          sha256sum OneUI-Hybrid-Android12.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneUI-Hybrid-Android12
+          path: |
+            OneUI-Hybrid-Android12.apk
+            SHA256SUMS.txt
+            port-report.json
