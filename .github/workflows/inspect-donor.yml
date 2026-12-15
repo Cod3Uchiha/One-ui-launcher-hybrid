@@ -18,7 +18,7 @@ jobs:
           java-version: '17'
       - name: Download Android 12 base tools
         run: |
-          curl -fsSL https://raw.githubusercontent.com/iBotPeaches/Apktool/v2.11.1/brut.apktool/apktool-cli/build/libs/apktool.jar -o apktool.jar
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
           printf '#!/usr/bin/env bash\nexec java -jar "$GITHUB_WORKSPACE/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
       - name: Locate base APK
